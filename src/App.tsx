@@ -1,52 +1,23 @@
-import { BackgroundPattern } from "@appica/ui-react/background-pattern";
-import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
-import MagneticButton from "./components/MagneticButton";
-import { ACCESS_CODES } from "./lib/access";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import Backdrop from "./components/Backdrop";
+import Spotlight from "./components/Spotlight";
+import { Modal } from "./components/Modal";
+import { Icon } from "./components/Icon";
+import { MODAL_TOOLS } from "./components/toolRegistry";
 
 const Converter = lazy(() => import("./components/Converter"));
 
 export default function App() {
   const [route, setRoute] = useState(window.location.hash);
-  const [isAccessOpen, setIsAccessOpen] = useState(false);
-  const [error, setError] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const change = () => {
-      setRoute(window.location.hash);
-      setError("");
-    };
+    const change = () => setRoute(window.location.hash);
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
 
-  useEffect(() => {
-    if (!isAccessOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsAccessOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isAccessOpen]);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const code = String(
-      new FormData(event.currentTarget).get("access-code") ?? "",
-    )
-      .trim()
-      .toUpperCase();
-    const destination = ACCESS_CODES[code];
-    if (typeof destination === "string") {
-      window.location.hash = destination;
-      setIsAccessOpen(false);
-    } else {
-      setError("Dieser Code ist nicht bekannt.");
-      inputRef.current?.select();
-    }
-  }
-
-  if (route.startsWith("#/convert"))
+  if (route.startsWith("#/convert")) {
     return (
       <Suspense
         fallback={
@@ -58,40 +29,34 @@ export default function App() {
         />
       </Suspense>
     );
+  }
+
+  const toolId = route.startsWith("#/tool/") ? route.slice("#/tool/".length) : null;
+  const modal = toolId ? MODAL_TOOLS[toolId] : undefined;
 
   return (
     <main className="landing-shell">
-      <BackgroundPattern
-        spotlight={150}
-        className="landing-pattern"
-        onPointerDown={(event) => {
-          if (!(event.target as Element).closest(".magnetic-control"))
-            setIsAccessOpen(false);
-        }}
-      >
-        <div className="access-stage">
-          <MagneticButton
-            label="nilsrump"
-            isAccessOpen={isAccessOpen}
-            inputRef={inputRef}
-            onOpen={() => {
-              setError("");
-              setIsAccessOpen(true);
+      <Backdrop />
+      <div className="landing-stage">
+        <Spotlight />
+      </div>
+      <AnimatePresence>
+        {modal && toolId && (
+          <Modal
+            key={toolId}
+            title={modal.title}
+            subtitle={modal.subtitle}
+            icon={<Icon name={modal.icon} size={19} />}
+            onClose={() => {
+              window.location.hash = "";
             }}
-            onSubmit={handleSubmit}
-          />
-          <p
-            id="access-note"
-            className={`access-note ${error ? "access-error" : ""}`}
-            role="status"
           >
-            {error ||
-              (isAccessOpen
-                ? "Dein Code. Dein Bereich."
-                : "Ein Code öffnet neue Möglichkeiten.")}
-          </p>
-        </div>
-      </BackgroundPattern>
+            <Suspense fallback={<p className="hint">Wird geladen …</p>}>
+              <modal.Component />
+            </Suspense>
+          </Modal>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
