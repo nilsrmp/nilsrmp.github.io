@@ -36,7 +36,7 @@ export default function App() {
 
   return (
     <main className="landing-shell">
-      <Backdrop />
+      <Backdrop paused={Boolean(modal)} />
       <div className="landing-stage">
         <Spotlight />
       </div>
