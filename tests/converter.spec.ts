@@ -3,24 +3,24 @@ import { zipSync, strToU8, unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 
-test("codes route to distinct sections and unknown codes stay on landing", async ({
+test("spotlight search finds tools and routes to converter pages", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "nilsrump" }).click();
-  await page.getByLabel("Zugangscode", { exact: true }).fill("unknown");
-  await page.getByRole("button", { name: "Code senden" }).click();
-  await expect(page.getByRole("status")).toHaveText(
-    "Dieser Code ist nicht bekannt.",
-  );
-  await page.getByLabel("Zugangscode", { exact: true }).fill(" convert ");
-  await page.getByRole("button", { name: "Code senden" }).click();
+  const search = page.getByRole("combobox", { name: "Tools durchsuchen" });
+  await search.click();
+  await search.fill("convert");
+  await expect(page.getByRole("option").first()).toContainText("Bildkonverter");
+  await search.press("Enter");
   await expect(page).toHaveURL(/#\/convert\/bilder$/);
   await expect(page.getByRole("heading")).toContainText("Ein neues Format.");
   await page.getByRole("link", { name: "Zur Startseite" }).click();
-  await page.getByRole("button", { name: "nilsrump" }).click();
-  await page.getByLabel("Zugangscode", { exact: true }).fill("OFFICE");
-  await page.getByRole("button", { name: "Code senden" }).click();
+  await expect(search).toBeVisible();
+  await search.fill("OFFICE");
+  await expect(page.getByRole("option").first()).toContainText(
+    "Dokumentkonverter",
+  );
+  await search.press("Enter");
   await expect(
     page.getByRole("link", { name: "Dokumente", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -28,6 +28,19 @@ test("codes route to distinct sections and unknown codes stay on landing", async
   await expect(
     page.getByRole("link", { name: "Dokumente", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+});
+
+test("modal tools open and close from spotlight", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("combobox", { name: "Tools durchsuchen" });
+  await search.fill("uuid");
+  await search.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("UUID Generator");
+  await dialog.getByRole("button", { name: "Generieren" }).click();
+  await expect(dialog.locator(".id-chip").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });
 
 test("real image formats, lossless JPEG rename, image PDF and PDF page exports", async ({
