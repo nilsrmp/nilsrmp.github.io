@@ -26,8 +26,10 @@ const ORB_COLORS = ["124, 111, 240", "242, 178, 122", "122, 196, 178", "236, 143
 
 // Soft, interactive backdrop: drifting pastel orbs, floating ink dots that
 // scatter around the cursor and a gentle glow that follows the mouse.
-export default function Backdrop() {
+export default function Backdrop({ paused = false }: { paused?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -119,6 +121,11 @@ export default function Backdrop() {
     }
 
     function step() {
+      // Bei offenem Modal pausieren: spart CPU und macht die Popups flüssiger.
+      if (pausedRef.current) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
       time += 0.006;
       mouse.gx += (mouse.x - mouse.gx) * 0.08;
       mouse.gy += (mouse.y - mouse.gy) * 0.08;
