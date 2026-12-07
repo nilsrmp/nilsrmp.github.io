@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { searchTools, type Tool } from "../lib/tools";
+import { preloadToolChunks } from "./toolRegistry";
 import { Icon } from "./Icon";
 
 export default function Spotlight() {
@@ -20,6 +21,15 @@ export default function Spotlight() {
   useEffect(() => {
     setActive(0);
   }, [query]);
+
+  useEffect(() => {
+    // Chunk-Vorladung im Leerlauf: Popups öffnen danach ohne Ladeverzögerung.
+    const idle = window.setTimeout(() => {
+      preloadToolChunks();
+      void import("./Converter");
+    }, 1200);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent2) => {
@@ -74,9 +84,7 @@ export default function Spotlight() {
 
   return (
     <div className="spotlight" ref={rootRef}>
-      <p className="brand">
-        nilsrump<span className="brand-dot">.</span>
-      </p>
+      <div className="search-wrap">
       <div className={`search-bar ${open ? "focused" : ""}`}>
         <span className="search-icon">
           <Icon name="search" size={19} />
@@ -109,10 +117,10 @@ export default function Spotlight() {
         {open && (
           <motion.div
             className="spotlight-panel"
-            initial={{ opacity: 0, y: -8, scale: 0.985 }}
+            initial={{ opacity: 0, y: -4, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.99 }}
-            transition={{ type: "spring", stiffness: 520, damping: 36 }}
+            exit={{ opacity: 0, y: -3, scale: 0.99 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
             <ul
               className="spotlight-results"
@@ -169,6 +177,7 @@ export default function Spotlight() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
 
       <p className="landing-note">
         Tools &amp; Prompts – alles läuft lokal im Browser.
