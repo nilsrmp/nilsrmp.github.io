@@ -1,0 +1,14 @@
+{
+  "prompts": [
+    {
+      "file": "bug-jager.md",
+      "title": "Bug-Jäger",
+      "description": "Strukturierte Fehlersuche für Code"
+    },
+    {
+      "file": "text-raffiner.md",
+      "title": "Text-Raffiner",
+      "description": "Nachrichten und Notizen straffen"
+    }
+  ]
+}
