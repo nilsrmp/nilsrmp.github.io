@@ -1,0 +1,149 @@
+/* Prompt-UI */
+.prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prompt-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.prompt-list button:hover {
+  border-color: var(--line);
+  background: #fbfbf9;
+}
+
+.prompt-list-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.prompt-detail .prompt-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.markdown {
+  max-height: 46svh;
+  overflow-y: auto;
+  color: #2a2a28;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 18px 0 6px;
+  letter-spacing: -0.015em;
+}
+
+.markdown h1:first-child,
+.markdown h2:first-child,
+.markdown p:first-child {
+  margin-top: 0;
+}
+
+.markdown h1 {
+  font-size: 19px;
+}
+
+.markdown h2 {
+  font-size: 16.5px;
+}
+
+.markdown h3 {
+  font-size: 14.5px;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.markdown pre {
+  margin: 10px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfbf9;
+  font-size: 12.5px;
+}
+
+.markdown code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #f1f1ee;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.markdown hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 560px) {
+  .search-bar {
+    height: 56px;
+  }
+
+  .kbd-hint {
+    display: none;
+  }
+
+  .spotlight-foot {
+    gap: 10px;
+    font-size: 11px;
+  }
+
+  .check-grid {
+    grid-template-columns: 1fr;
+  }
+}
