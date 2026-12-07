@@ -117,19 +117,26 @@
   padding: 4px;
   border-radius: 11px;
 }
-.converter-tabs a {
+.converter-tabs a,
+.converter-tabs button {
   position: relative;
+  border: 0;
+  background: transparent;
   text-decoration: none;
   color: #858999;
+  font: inherit;
   font-size: 13px;
   padding: 10px 17px;
   border-radius: 8px;
   white-space: nowrap;
+  cursor: pointer;
 }
-.converter-tabs a.active {
+.converter-tabs a.active,
+.converter-tabs button.active {
   color: #33384b;
 }
-.converter-tabs a > span:last-child {
+.converter-tabs a > span:last-child,
+.converter-tabs button > span:last-child {
   position: relative;
 }
 .tab-highlight {
@@ -559,4 +566,26 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- Eingebettet im Modal-Pop-up ---------- */
+.converter-shell.embedded {
+  min-height: 0;
+  background: transparent;
+  overflow: visible;
+}
+.converter-shell.embedded:before {
+  display: none;
+}
+.converter-shell.embedded .converter-main {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+.converter-shell.embedded .converter-card {
+  border: 1px solid rgba(23, 23, 23, 0.08);
+  box-shadow: 0 8px 30px rgba(41, 41, 72, 0.06);
+}
+.converter-shell.embedded .drop-zone {
+  min-height: 180px;
 }

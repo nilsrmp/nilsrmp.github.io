@@ -3,7 +3,7 @@ import { zipSync, strToU8, unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 
-test("spotlight search finds tools and routes to converter pages", async ({
+test("spotlight search finds tools and opens converter popups", async ({
   page,
 }) => {
   await page.goto("/");
@@ -11,30 +11,85 @@ test("spotlight search finds tools and routes to converter pages", async ({
   await search.click();
   await search.fill("convert");
   await expect(page.getByRole("option").first()).toContainText("Bildkonverter");
-  await search.press("Enter");
-  await expect(page).toHaveURL(/#\/convert\/bilder$/);
-  await expect(page.getByRole("heading")).toContainText("Ein neues Format.");
-  await page.getByRole("link", { name: "Zur Startseite" }).click();
-  await expect(search).toBeVisible();
+  await page.getByRole("option").first().click();
+  await expect(page).toHaveURL(/#\/tool\/konverter-bilder$/);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Bildkonverter");
+  await expect(dialog.locator(".converter-card")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await search.fill("OFFICE");
   await expect(page.getByRole("option").first()).toContainText(
     "Dokumentkonverter",
   );
-  await search.press("Enter");
+  await page.getByRole("option").first().click();
+  const docsDialog = page.getByRole("dialog");
+  await expect(docsDialog).toContainText("Dokumentkonverter");
   await expect(
-    page.getByRole("link", { name: "Dokumente", exact: true }),
+    docsDialog.getByRole("button", { name: "Dokumente", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await docsDialog.getByRole("button", { name: "Bilder & PDF" }).click();
+  await expect(
+    docsDialog.getByRole("button", { name: "Bilder & PDF" }),
   ).toHaveAttribute("aria-current", "page");
   await page.reload();
-  await expect(
-    page.getByRole("link", { name: "Dokumente", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog")).toContainText("Dokumentkonverter");
+});
+
+test("new tools open and work: text counter, JSON, timestamp, QR", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const search = page.getByRole("combobox", { name: "Tools durchsuchen" });
+
+  // Textzähler
+  await search.fill("textz");
+  await page.getByRole("option").first().click();
+  let dialog = page.getByRole("dialog", { name: "Textzähler" });
+  await expect(dialog).toContainText("Textzähler");
+  await dialog.getByRole("textbox").fill("Hallo Welt, das ist ein Test.");
+  await expect(dialog.locator(".stat-grid").first()).toContainText("6"); // Wörter
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Textzähler" })).toHaveCount(0);
+
+  // JSON-Formatierer
+  await search.fill("json");
+  await page.getByRole("option").first().click();
+  dialog = page.getByRole("dialog", { name: "JSON Formatierer" });
+  await expect(dialog).toContainText("JSON Formatierer");
+  await dialog.getByRole("textbox").fill('{"a":1,}');
+  await dialog.getByRole("button", { name: "Formatieren" }).click();
+  await expect(dialog.locator(".tool-error")).toContainText("Ungültiges JSON");
+  await dialog.getByRole("textbox").fill('{"a":1}');
+  await dialog.getByRole("button", { name: "Formatieren" }).click();
+  await expect(dialog.locator(".tool-output")).toHaveValue('{\n  "a": 1\n}');
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "JSON Formatierer" })).toHaveCount(0);
+
+  // Unix Timestamp
+  await search.fill("unix");
+  await page.getByRole("option").first().click();
+  dialog = page.getByRole("dialog", { name: "Unix Timestamp" });
+  await expect(dialog).toContainText("Unix Timestamp");
+  await dialog.getByPlaceholder("z. B. 1765112953").fill("1765112953");
+  await expect(dialog.locator(".ts-result").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Unix Timestamp" })).toHaveCount(0);
+
+  // QR-Code
+  await search.fill("qr");
+  await page.getByRole("option").first().click();
+  dialog = page.getByRole("dialog", { name: "QR-Code" });
+  await expect(dialog).toContainText("QR-Code");
+  await dialog.getByRole("textbox").fill("https://nilsrump.me");
+  await expect(dialog.locator(".qr-preview img")).toBeVisible();
 });
 
 test("modal tools open and close from spotlight", async ({ page }) => {
   await page.goto("/");
   const search = page.getByRole("combobox", { name: "Tools durchsuchen" });
   await search.fill("uuid");
-  await search.press("Enter");
+  await page.getByRole("option").first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("UUID Generator");
   await dialog.getByRole("button", { name: "Generieren" }).click();
@@ -222,7 +277,7 @@ test("Office unavailable state disables upload action and leaves images usable",
   await expect(
     page.getByRole("button", { name: "Konvertieren", exact: true }),
   ).toBeDisabled();
-  await page.getByRole("link", { name: "Bilder & PDF" }).click();
+  await page.getByRole("button", { name: "Bilder & PDF" }).click();
   await expect(
     page.getByText("Lokal im Browser", { exact: true }),
   ).toBeVisible();
@@ -264,11 +319,14 @@ test("desktop and mobile layouts fit viewport and render cleanly", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/#/convert/bilder");
   await page.setViewportSize({ width: 1440, height: 1080 });
-  await expect(page.getByRole("heading")).toBeVisible();
+  await page.goto("/#/tool/konverter-bilder");
+  const dialog = page.getByRole("dialog", { name: "Bildkonverter" });
+  await expect(dialog).toContainText("Bildkonverter");
   await expect(page.locator(".converter-card")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".converter-intro")).toHaveCSS("opacity", "1");
+  const box = await dialog.boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(1440);
+  expect(box!.height).toBeLessThanOrEqual(1080);
   await page.screenshot({
     path: "test-results/converter-desktop.png",
     fullPage: true,
@@ -282,7 +340,7 @@ test("desktop and mobile layouts fit viewport and render cleanly", async ({
     fullPage: true,
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("link", { name: "Dokumente", exact: true }).click();
+  await dialog.getByRole("button", { name: "Dokumente", exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );

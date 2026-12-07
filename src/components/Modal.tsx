@@ -41,12 +41,14 @@ export function Modal({
   title,
   subtitle,
   icon,
+  wide = false,
   onClose,
   children,
 }: {
   title: string;
   subtitle?: string;
   icon: ReactNode;
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -78,7 +80,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="modal-panel"
+        className={`modal-panel ${wide ? "wide" : ""}`}
         initial={{ opacity: 0, scale: 0.97, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.98, y: 6 }}

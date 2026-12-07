@@ -8,6 +8,10 @@ export type IconName =
   | "key"
   | "colors"
   | "prompts"
+  | "text"
+  | "braces"
+  | "clock"
+  | "qr"
   | "search"
   | "close"
   | "back"
@@ -53,6 +57,31 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 19.3A2.6 2.6 0 0 1 6.6 16.7H20" />
       <path d="M6.6 2.5H20v19.2H6.6A2.6 2.6 0 0 1 4 19.1V5.1a2.6 2.6 0 0 1 2.6-2.6z" />
       <path d="M8.5 7.5h7M8.5 11h4.5" />
+    </>
+  ),
+  text: (
+    <>
+      <path d="M4 6.5h16M4 12h16M4 17.5h9" />
+    </>
+  ),
+  braces: (
+    <>
+      <path d="M8 4c-2 0-2.5 1-2.5 2.5v3c0 1.5-.7 2.5-2 2.5 1.3 0 2 1 2 2.5v3C5.5 19 6 20 8 20" />
+      <path d="M16 4c2 0 2.5 1 2.5 2.5v3c0 1.5.7 2.5 2 2.5-1.3 0-2 1-2 2.5v3c0 1.5-.5 2.5-2.5 2.5" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2.5" />
+    </>
+  ),
+  qr: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
+      <path d="M14 14h2.5v2.5H14zM19 14h1M14 19h1M17.5 19H20v-1.5" />
     </>
   ),
   search: (

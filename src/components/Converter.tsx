@@ -64,10 +64,14 @@ function Icon({
 
 export default function Converter({
   section,
+  embedded = false,
 }: {
   section: "images" | "documents";
+  embedded?: boolean;
 }) {
-  const documents = section === "documents";
+  const [tab, setTab] = useState<"images" | "documents">(section);
+  useEffect(() => setTab(section), [section]);
+  const documents = tab === "documents";
   const [entries, setEntries] = useState<Entry[]>([]);
   const [quality, setQuality] = useState(90);
   const [drag, setDrag] = useState(false);
@@ -110,7 +114,7 @@ export default function Converter({
         if (!controller.signal.aborted) setService("offline");
       });
     return () => controller.abort();
-  }, [section]);
+  }, [documents]);
   const visible = entries.filter(
     (entry) =>
       Boolean(OFFICE_FORMATS[extension(entry.file.name)]) === documents,
@@ -245,69 +249,96 @@ export default function Converter({
     }
   }
   return (
-    <div className="converter-shell">
-      <header className="converter-nav">
-        <a href="#" className="wordmark">
-          nilsrump<span> / tools</span>
-        </a>
-        <a className="back-link" href="#">
-          Zur Startseite <span aria-hidden="true">↗</span>
-        </a>
-      </header>
+    <div className={`converter-shell ${embedded ? "embedded" : ""}`}>
+      {!embedded && (
+        <header className="converter-nav">
+          <a href="#" className="wordmark">
+            nilsrump<span> / tools</span>
+          </a>
+          <a className="back-link" href="#">
+            Zur Startseite <span aria-hidden="true">↗</span>
+          </a>
+        </header>
+      )}
       <main className="converter-main">
-        <motion.div
-          className="converter-intro"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <span className="eyebrow">
-            <span className="status-dot" /> WENIGER UMWEGE. MEHR MÖGLICHKEITEN.
-          </span>
-          <h1>
-            Deine Datei.
-            <br />
-            <span>Ein neues Format.</span>
-          </h1>
-          <p>
-            Bilder und Dokumente unkompliziert umwandeln.
-            <br className="desktop-break" /> Auswählen, konvertieren, fertig.
-          </p>
-        </motion.div>
+        {!embedded && (
+          <motion.div
+            className="converter-intro"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <span className="eyebrow">
+              <span className="status-dot" /> WENIGER UMWEGE. MEHR MÖGLICHKEITEN.
+            </span>
+            <h1>
+              Deine Datei.
+              <br />
+              <span>Ein neues Format.</span>
+            </h1>
+            <p>
+              Bilder und Dokumente unkompliziert umwandeln.
+              <br className="desktop-break" /> Auswählen, konvertieren, fertig.
+            </p>
+          </motion.div>
+        )}
         <motion.section
           className="converter-card"
-          initial={{ opacity: 0, y: 24 }}
+          initial={embedded ? false : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, duration: 0.5 }}
+          transition={embedded ? { duration: 0 } : { delay: 0.1, duration: 0.5 }}
           aria-label="Dateikonverter"
         >
           <div className="card-top">
             <nav className="converter-tabs" aria-label="Dateibereich">
-              {(["images", "documents"] as const).map((tab) => (
-                <a
-                  key={tab}
-                  href={
-                    tab === "images"
-                      ? "#/convert/bilder"
-                      : "#/convert/dokumente"
-                  }
-                  className={section === tab ? "active" : ""}
-                  aria-current={section === tab ? "page" : undefined}
-                >
-                  {section === tab && (
-                    <motion.span
-                      className="tab-highlight"
-                      layoutId="tab"
-                      transition={{
-                        type: "spring",
-                        stiffness: 400,
-                        damping: 32,
-                      }}
-                    />
-                  )}
-                  <span>{tab === "images" ? "Bilder & PDF" : "Dokumente"}</span>
-                </a>
-              ))}
+              {(["images", "documents"] as const).map((value) =>
+                embedded ? (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setTab(value)}
+                    className={tab === value ? "active" : ""}
+                    aria-current={tab === value ? "page" : undefined}
+                  >
+                    {tab === value && (
+                      <motion.span
+                        className="tab-highlight"
+                        layoutId="tab"
+                        transition={{
+                          type: "spring",
+                          stiffness: 400,
+                          damping: 32,
+                        }}
+                      />
+                    )}
+                    <span>{value === "images" ? "Bilder & PDF" : "Dokumente"}</span>
+                  </button>
+                ) : (
+                  <a
+                    key={value}
+                    href={
+                      value === "images"
+                        ? "#/convert/bilder"
+                        : "#/convert/dokumente"
+                    }
+                    className={section === value ? "active" : ""}
+                    aria-current={section === value ? "page" : undefined}
+                  >
+                    {section === value && (
+                      <motion.span
+                        className="tab-highlight"
+                        layoutId="tab"
+                        transition={{
+                          type: "spring",
+                          stiffness: 400,
+                          damping: 32,
+                        }}
+                      />
+                    )}
+                    <span>{value === "images" ? "Bilder & PDF" : "Dokumente"}</span>
+                  </a>
+                ),
+              )}
             </nav>
             <span className="processing-badge">
               {documents ? "Word · Excel · Slides" : "Lokal im Browser"}
@@ -523,38 +554,42 @@ export default function Converter({
             )}
           </div>
         </motion.section>
-        <div className="converter-benefits">
-          <div>
-            <span>01</span>
-            <strong>Passendes Format.</strong>
-            <p>
-              {documents
-                ? "Word, Excel und Präsentationen – mit sinnvollen Zielformaten."
-                : "Bilder umwandeln, als PDF speichern oder PDF-Seiten als Bilder exportieren."}
-            </p>
+        {!embedded && (
+          <div className="converter-benefits">
+            <div>
+              <span>01</span>
+              <strong>Passendes Format.</strong>
+              <p>
+                {documents
+                  ? "Word, Excel und Präsentationen – mit sinnvollen Zielformaten."
+                  : "Bilder umwandeln, als PDF speichern oder PDF-Seiten als Bilder exportieren."}
+              </p>
+            </div>
+            <div>
+              <span>02</span>
+              <strong>Einfach gehalten.</strong>
+              <p>Nur die Optionen, die du brauchst. Ohne Umwege zum Download.</p>
+            </div>
+            <div>
+              <span>03</span>
+              <strong>
+                {documents ? "Kurz gespeichert." : "Bleibt bei dir."}
+              </strong>
+              <p>
+                {documents
+                  ? "Temporäre Dateien werden nach jedem Verarbeitungsvorgang gelöscht."
+                  : "Deine Bilder und PDFs verlassen für die Konvertierung deinen Browser nicht."}
+              </p>
+            </div>
           </div>
-          <div>
-            <span>02</span>
-            <strong>Einfach gehalten.</strong>
-            <p>Nur die Optionen, die du brauchst. Ohne Umwege zum Download.</p>
-          </div>
-          <div>
-            <span>03</span>
-            <strong>
-              {documents ? "Kurz gespeichert." : "Bleibt bei dir."}
-            </strong>
-            <p>
-              {documents
-                ? "Temporäre Dateien werden nach jedem Verarbeitungsvorgang gelöscht."
-                : "Deine Bilder und PDFs verlassen für die Konvertierung deinen Browser nicht."}
-            </p>
-          </div>
-        </div>
+        )}
       </main>
-      <footer className="converter-footer">
-        <span>nilsrump tools</span>
-        <span>Kleine Tools. Mehr Freiraum.</span>
-      </footer>
+      {!embedded && (
+        <footer className="converter-footer">
+          <span>nilsrump tools</span>
+          <span>Kleine Tools. Mehr Freiraum.</span>
+        </footer>
+      )}
     </div>
   );
 }

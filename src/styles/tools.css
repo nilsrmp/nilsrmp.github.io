@@ -372,3 +372,126 @@
   font-size: 13px;
 }
 
+/* ---------- Textzähler ---------- */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+
+.stat-grid > div {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfbf9;
+}
+
+.stat-grid dt {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.stat-grid dd {
+  margin: 3px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Unix Timestamp ---------- */
+
+.ts-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfbf9;
+}
+
+.ts-now > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ts-now code {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ts-label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ts-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ts-field input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+
+.ts-field input:focus {
+  border-color: rgba(111, 97, 232, 0.5);
+}
+
+.ts-result {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.ts-result small {
+  color: var(--muted);
+}
+
+/* ---------- QR-Code ---------- */
+
+.qr-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.qr-preview img {
+  width: 200px;
+  height: 200px;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 600px) {
+  .stat-grid,
+  .ts-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
