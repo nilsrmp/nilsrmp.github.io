@@ -26,8 +26,7 @@ const load = {
   json: () => import("./tools/JsonTool"),
   timestamp: () => import("./tools/TimestampTool"),
   qr: () => import("./tools/QrTool"),
-  "konverter-bilder": () => import("./Converter"),
-  "konverter-dokumente": () => import("./Converter"),
+  "konverter": () => import("./Converter"),
 } as const;
 
 export const MODAL_TOOLS: Record<string, ModalToolDef> = {
@@ -85,18 +84,11 @@ export const MODAL_TOOLS: Record<string, ModalToolDef> = {
     icon: "qr",
     Component: lazy(load.qr),
   },
-  "konverter-bilder": {
-    title: "Bildkonverter",
-    subtitle: "Bilder & PDF umwandeln, lokal im Browser",
+  konverter: {
+    title: "Datei-Konverter",
+    subtitle: "Bilder, PDF & Text umwandeln, lokal im Browser",
     icon: "images",
-    Component: lazy(load["konverter-bilder"]),
-    wide: true,
-  },
-  "konverter-dokumente": {
-    title: "Dokumentkonverter",
-    subtitle: "Word, Excel & Slides umwandeln",
-    icon: "documents",
-    Component: lazy(load["konverter-dokumente"]),
+    Component: lazy(load.konverter),
     wide: true,
   },
 };

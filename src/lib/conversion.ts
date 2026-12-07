@@ -3,11 +3,14 @@
 export type LocalTarget = 'jpg' | 'jpeg' | 'png' | 'webp' | 'pdf';
 
 const MAX_BYTES = 30 * 1024 * 1024;
+const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
 const MAX_PAGES = 40;
 const imageTargets: LocalTarget[] = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 const pdfTargets: LocalTarget[] = ['png', 'jpg', 'webp'];
-type SourceType = 'jpeg' | 'png' | 'webp' | 'pdf';
+const textTargets: LocalTarget[] = ['pdf'];
+type SourceType = 'jpeg' | 'png' | 'webp' | 'pdf' | 'txt' | 'md';
+const isText = (source: SourceType) => source === 'txt' || source === 'md';
 
 class ConversionError extends Error {}
 
@@ -15,12 +18,15 @@ function sourceType(file: File): SourceType | undefined {
   const mime = file.type.toLowerCase();
   const supported: Record<string, SourceType> = {
     'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
+    'text/plain': 'txt', 'text/markdown': 'md',
   };
   if (supported[mime]) return supported[mime];
-  if (mime && mime !== 'application/octet-stream') return undefined;
+  if (mime && mime !== 'application/octet-stream' && !mime.startsWith('text/')) return undefined;
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'jpg' || extension === 'jpeg') return 'jpeg';
   if (extension === 'png' || extension === 'webp' || extension === 'pdf') return extension;
+  if (extension === 'txt' || extension === 'text') return 'txt';
+  if (extension === 'md' || extension === 'markdown') return 'md';
   return undefined;
 }
 
@@ -30,7 +36,8 @@ export function isLocalFile(file: File): boolean {
 
 export function localTargets(file: File): LocalTarget[] {
   const source = sourceType(file);
-  return source ? [...(source === 'pdf' ? pdfTargets : imageTargets)] : [];
+  if (!source) return [];
+  return [...(source === 'pdf' ? pdfTargets : isText(source) ? textTargets : imageTargets)];
 }
 
 function checkSize(width: number, height: number): void {
@@ -70,6 +77,7 @@ function encode(canvas: HTMLCanvasElement, mime: string, quality: number): Promi
 }
 
 async function validateSignature(file: File, source: SourceType): Promise<void> {
+  if (isText(source)) return;
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const ascii = (start: number, end: number) => String.fromCharCode(...bytes.slice(start, end));
   const valid = source === 'jpeg' ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
@@ -157,6 +165,74 @@ async function convertPdf(file: File, target: Exclude<LocalTarget, 'pdf'>, quali
   }
 }
 
+// WinAnsi-sondige Zeichen, die pdf-lib mit der Helvetica-Standardschrift kodieren kann.
+const WINANSI_EXTRAS = new Set(['€', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', '‹', 'Œ', 'Ž', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 'ž', 'Ÿ']);
+
+function sanitizeForPdf(text: string): string {
+  let out = '';
+  for (const character of text) {
+    const code = character.codePointAt(0)!;
+    out += code === 9 || (code >= 32 && code <= 126) || (code >= 160 && code <= 255) || WINANSI_EXTRAS.has(character)
+      ? character
+      : '?';
+  }
+  return out;
+}
+
+// TXT/MD werden als einstellig umbrochener Fließtext mit Helvetica als PDF gerendert.
+async function convertText(file: File, stem: string): Promise<{ name: string; blob: Blob }[]> {
+  const raw = sanitizeForPdf((await file.text()).replace(/\r\n?/g, '\n').replace(/\t/g, '    '));
+  const { PDFDocument, StandardFonts } = await import('pdf-lib');
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const margin = 50;
+  const fontSize = 11;
+  const lineHeight = 15.5;
+  const maxWidth = pageWidth - margin * 2;
+  let page = document.addPage([pageWidth, pageHeight]);
+  let y = pageHeight - margin - fontSize;
+  const draw = (line: string) => {
+    if (y < margin) {
+      if (document.getPageCount() >= MAX_PAGES) {
+        throw new ConversionError(`Die Textkonvertierung unterstützt höchstens ${MAX_PAGES} Seiten pro Datei.`);
+      }
+      page = document.addPage([pageWidth, pageHeight]);
+      y = pageHeight - margin - fontSize;
+    }
+    if (line) page.drawText(line, { x: margin, y, size: fontSize, font });
+    y -= lineHeight;
+  };
+  for (const paragraph of raw.split('\n')) {
+    if (!paragraph) {
+      draw('');
+      continue;
+    }
+    let line = '';
+    for (const word of paragraph.split(' ')) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+        line = candidate;
+        continue;
+      }
+      if (line) draw(line);
+      line = '';
+      let rest = word;
+      while (font.widthOfTextAtSize(rest, fontSize) > maxWidth) {
+        let cut = rest.length;
+        while (cut > 1 && font.widthOfTextAtSize(rest.slice(0, cut), fontSize) > maxWidth) cut -= 1;
+        draw(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      line = rest;
+    }
+    draw(line);
+  }
+  const bytes = await document.save();
+  return [{ name: `${stem}.pdf`, blob: new Blob([Uint8Array.from(bytes).buffer], { type: 'application/pdf' }) }];
+}
+
 async function performConversion(file: File, target: LocalTarget, quality: number): Promise<{ name: string; blob: Blob }[]> {
   const source = sourceType(file);
   if (!source || !localTargets(file).includes(target)) throw new ConversionError('Diese Konvertierung wird lokal nicht unterstützt.');
@@ -166,6 +242,10 @@ async function performConversion(file: File, target: LocalTarget, quality: numbe
   await validateSignature(file, source);
   const stem = file.name.replace(/\.[^.]+$/, '').replace(/[\/\\\u0000-\u001f]/g, '_') || 'converted';
   if (source === 'pdf') return convertPdf(file, target as Exclude<LocalTarget, 'pdf'>, quality, stem);
+  if (isText(source)) {
+    if (file.size > MAX_TEXT_BYTES) throw new ConversionError('Textdateien dürfen höchstens 5 MB groß sein.');
+    return convertText(file, stem);
+  }
   return [{ name: `${stem}.${target}`, blob: await convertImage(file, source, target, quality) }];
 }
 

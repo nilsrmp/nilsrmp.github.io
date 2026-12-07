@@ -6,7 +6,6 @@ import {
   localTargets,
   type LocalTarget,
 } from "../lib/conversion";
-import { convertOffice, extension, OFFICE_FORMATS } from "../lib/office";
 import "./converter.css";
 
 type Output = { name: string; blob: Blob; url: string };
@@ -22,6 +21,9 @@ const size = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.ceil(bytes / 1024)} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const lossy = (target: string) =>
+  target === "jpg" || target === "jpeg" || target === "webp";
+
 function Icon({
   kind = "arrow",
 }: {
@@ -62,23 +64,21 @@ function Icon({
   );
 }
 
-export default function Converter({
-  section,
-  embedded = false,
-}: {
-  section: "images" | "documents";
-  embedded?: boolean;
-}) {
-  const [tab, setTab] = useState<"images" | "documents">(section);
-  useEffect(() => setTab(section), [section]);
-  const documents = tab === "documents";
+// Sinnvolles Standard-Zielformat: PDF-Seiten als PNG, Text als PDF, Bilder als JPG.
+function defaultTarget(file: File): string {
+  const targets = localTargets(file);
+  if (targets.length === 1) return targets[0];
+  return file.name.split(".").pop()?.toLowerCase() === "pdf" ? "png" : "jpg";
+}
+
+// Vereinheitlichter Datei-Konverter: ein Upload-Feld für alle lokal
+// unterstützten Formate (JPG, PNG, WebP, PDF, TXT, MD), Zielformat und
+// Qualität pro Auswahl, komplett clientseitig.
+export default function Converter() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [quality, setQuality] = useState(90);
   const [drag, setDrag] = useState(false);
   const [notice, setNotice] = useState("");
-  const [service, setService] = useState<"checking" | "ready" | "offline">(
-    "checking",
-  );
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const urls = useRef(new Set<string>());
@@ -92,53 +92,26 @@ export default function Converter({
     };
   }, []);
   useEffect(() => {
-    document.title = documents
-      ? "Dokumentkonverter · nilsrump"
-      : "Bildkonverter · nilsrump";
+    document.title = "Datei-Konverter · nilsrump";
     return () => {
       document.title = "nilsrump";
     };
-  }, [documents]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setService("checking");
-    fetch("/api/office/status", {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted)
-          setService(data?.available ? "ready" : "offline");
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setService("offline");
-      });
-    return () => controller.abort();
-  }, [documents]);
-  const visible = entries.filter(
-    (entry) =>
-      Boolean(OFFICE_FORMATS[extension(entry.file.name)]) === documents,
-  );
-  const pending = visible.filter((e) => e.state === "ready");
-  const done = visible.filter((e) => e.state === "done");
+  }, []);
+  const pending = entries.filter((entry) => entry.state === "ready");
+  const done = entries.filter((entry) => entry.state === "done");
   function addFiles(files: File[]) {
     if (busy) return;
     const errors: string[] = [];
     const added: Entry[] = [];
     for (const file of files) {
-      const office = OFFICE_FORMATS[extension(file.name)];
-      const targets = documents
-        ? office
-        : isLocalFile(file)
-          ? localTargets(file)
-          : undefined;
-      if (!targets?.length) {
+      const targets = isLocalFile(file) ? localTargets(file) : [];
+      if (!targets.length) {
         errors.push(`${file.name}: Dateiformat wird hier nicht unterstützt.`);
         continue;
       }
-      if (!file.size || file.size > (documents ? 25 : 30) * 1024 * 1024) {
+      if (!file.size || file.size > 30 * 1024 * 1024) {
         errors.push(
-          `${file.name}: Bitte eine Datei zwischen 1 Byte und ${documents ? 25 : 30} MB wählen.`,
+          `${file.name}: Bitte eine Datei zwischen 1 Byte und 30 MB wählen.`,
         );
         continue;
       }
@@ -146,20 +119,10 @@ export default function Converter({
         errors.push("Maximal 20 Dateien pro Sitzung.");
         break;
       }
-      if (documents && visible.length + added.length >= 1) {
-        errors.push(
-          "Dokumente bitte einzeln konvertieren. Entferne zuerst die vorhandene Datei.",
-        );
-        break;
-      }
       added.push({
         id: crypto.randomUUID(),
         file,
-        target: documents
-          ? "pdf"
-          : extension(file.name) === "pdf"
-            ? "png"
-            : "jpg",
+        target: defaultTarget(file),
         state: "ready",
         outputs: [],
       });
@@ -181,20 +144,18 @@ export default function Converter({
     );
   }
   async function convert() {
-    if (busy || !pending.length || (documents && service !== "ready")) return;
+    if (busy || !pending.length) return;
     setBusy(true);
     setNotice("");
     for (const entry of pending) {
       if (!mounted.current) break;
       patch(entry.id, { state: "working" });
       try {
-        const results = documents
-          ? await convertOffice(entry.file, entry.target)
-          : await convertLocal(
-              entry.file,
-              entry.target as LocalTarget,
-              quality / 100,
-            );
+        const results = await convertLocal(
+          entry.file,
+          entry.target as LocalTarget,
+          quality / 100,
+        );
         if (!mounted.current) break;
         const outputs = results.map((result) => {
           const url = URL.createObjectURL(result.blob);
@@ -249,100 +210,17 @@ export default function Converter({
     }
   }
   return (
-    <div className={`converter-shell ${embedded ? "embedded" : ""}`}>
-      {!embedded && (
-        <header className="converter-nav">
-          <a href="#" className="wordmark">
-            nilsrump<span> / tools</span>
-          </a>
-          <a className="back-link" href="#">
-            Zur Startseite <span aria-hidden="true">↗</span>
-          </a>
-        </header>
-      )}
+    <div className="converter-shell embedded">
       <main className="converter-main">
-        {!embedded && (
-          <motion.div
-            className="converter-intro"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <span className="eyebrow">
-              <span className="status-dot" /> WENIGER UMWEGE. MEHR MÖGLICHKEITEN.
-            </span>
-            <h1>
-              Deine Datei.
-              <br />
-              <span>Ein neues Format.</span>
-            </h1>
-            <p>
-              Bilder und Dokumente unkompliziert umwandeln.
-              <br className="desktop-break" /> Auswählen, konvertieren, fertig.
-            </p>
-          </motion.div>
-        )}
         <motion.section
           className="converter-card"
-          initial={embedded ? false : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={embedded ? { duration: 0 } : { delay: 0.1, duration: 0.5 }}
+          transition={{ duration: 0 }}
           aria-label="Dateikonverter"
         >
           <div className="card-top">
-            <nav className="converter-tabs" aria-label="Dateibereich">
-              {(["images", "documents"] as const).map((value) =>
-                embedded ? (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setTab(value)}
-                    className={tab === value ? "active" : ""}
-                    aria-current={tab === value ? "page" : undefined}
-                  >
-                    {tab === value && (
-                      <motion.span
-                        className="tab-highlight"
-                        layoutId="tab"
-                        transition={{
-                          type: "spring",
-                          stiffness: 400,
-                          damping: 32,
-                        }}
-                      />
-                    )}
-                    <span>{value === "images" ? "Bilder & PDF" : "Dokumente"}</span>
-                  </button>
-                ) : (
-                  <a
-                    key={value}
-                    href={
-                      value === "images"
-                        ? "#/convert/bilder"
-                        : "#/convert/dokumente"
-                    }
-                    className={section === value ? "active" : ""}
-                    aria-current={section === value ? "page" : undefined}
-                  >
-                    {section === value && (
-                      <motion.span
-                        className="tab-highlight"
-                        layoutId="tab"
-                        transition={{
-                          type: "spring",
-                          stiffness: 400,
-                          damping: 32,
-                        }}
-                      />
-                    )}
-                    <span>{value === "images" ? "Bilder & PDF" : "Dokumente"}</span>
-                  </a>
-                ),
-              )}
-            </nav>
-            <span className="processing-badge">
-              {documents ? "Word · Excel · Slides" : "Lokal im Browser"}
-            </span>
+            <span className="converter-heading">Datei-Konverter</span>
+            <span className="processing-badge">Lokal im Browser</span>
           </div>
           <div className="card-body">
             <input
@@ -351,12 +229,8 @@ export default function Converter({
               className="sr-only"
               tabIndex={-1}
               aria-label="Dateien auswählen"
-              multiple={!documents}
-              accept={
-                documents
-                  ? ".doc,.docx,.odt,.xls,.xlsx,.ods,.ppt,.pptx,.odp"
-                  : ".jpg,.jpeg,.png,.webp,.pdf"
-              }
+              multiple
+              accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.md"
               onChange={(e) => {
                 addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
@@ -381,40 +255,20 @@ export default function Converter({
               <span className="upload-orbit">
                 <Icon kind="upload" />
               </span>
-              <strong>
-                {drag
-                  ? "Hier loslassen"
-                  : documents
-                    ? "Dein Dokument beginnt hier."
-                    : "Deine Dateien beginnen hier."}
-              </strong>
+              <strong>{drag ? "Hier loslassen" : "Deine Datei beginnt hier."}</strong>
               <span>
-                Hier hineinziehen oder <b>Dateien auswählen</b>
+                Hier hineinziehen oder <b>Datei(en) auswählen</b>
               </span>
               <small>
-                {documents
-                  ? "DOCX, XLSX, ODT, ODS, PPTX und ältere Office-Formate · bis 25 MB"
-                  : "JPG, PNG, WebP oder PDF · bis 30 MB pro Datei"}
+                JPG, PNG, WebP, PDF, TXT oder MD · bis 30 MB pro Datei
               </small>
             </button>
-            {documents && (
-              <p
-                className={`service-note ${service === "offline" ? "unavailable" : ""}`}
-                role="status"
-              >
-                {service === "checking"
-                  ? "Dokumentdienst wird geprüft …"
-                  : service === "ready"
-                    ? "Dokumente werden an den Konvertierungsdienst übertragen und nach der Verarbeitung gelöscht. Layouts können abweichen."
-                    : "Der Dokumentdienst ist aktuell nicht verfügbar. Die Bild- und PDF-Konvertierung funktioniert weiterhin lokal."}
-              </p>
-            )}
             <div role="alert">
               {notice && <p className="conversion-error">{notice}</p>}
             </div>
             <div className="file-list" aria-live="polite">
               <AnimatePresence initial={false}>
-                {visible.map((entry) => (
+                {entries.map((entry) => (
                   <motion.div
                     className="file-row"
                     key={entry.id}
@@ -467,10 +321,7 @@ export default function Converter({
                         patch(entry.id, { target: e.target.value })
                       }
                     >
-                      {(documents
-                        ? OFFICE_FORMATS[extension(entry.file.name)]
-                        : localTargets(entry.file)
-                      ).map((format) => (
+                      {localTargets(entry.file).map((format) => (
                         <option key={format} value={format}>
                           {format.toUpperCase()}
                         </option>
@@ -488,49 +339,39 @@ export default function Converter({
                 ))}
               </AnimatePresence>
             </div>
-            {!documents &&
-              visible.some(
-                (e) =>
-                  e.target === "jpg" ||
-                  e.target === "jpeg" ||
-                  e.target === "webp",
-              ) && (
-                <div className="quality-control">
-                  <label htmlFor="quality">
-                    Bildqualität <strong>{quality}%</strong>
-                  </label>
-                  <input
-                    id="quality"
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="5"
-                    value={quality}
-                    disabled={busy}
-                    onChange={(e) => setQuality(Number(e.target.value))}
-                  />
-                  <small>
-                    JPG erhält einen weißen Hintergrund. JPEG → JPG bleibt ohne
-                    Qualitätsverlust.
-                  </small>
-                </div>
-              )}
+            {entries.some((entry) => lossy(entry.target)) && (
+              <div className="quality-control">
+                <label htmlFor="quality">
+                  Qualität / Kompression <strong>{quality}%</strong>
+                </label>
+                <input
+                  id="quality"
+                  type="range"
+                  min="10"
+                  max="100"
+                  step="5"
+                  value={quality}
+                  disabled={busy}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                />
+                <small>
+                  Gilt für JPG, JPEG und WebP. Niedrigere Werte komprimieren
+                  stärker. JPG erhält einen weißen Hintergrund.
+                </small>
+              </div>
+            )}
             <div className="converter-actions">
               <span className="queue-note">
-                {visible.length
-                  ? `${visible.length} ${visible.length === 1 ? "Datei ausgewählt" : "Dateien ausgewählt"}`
-                  : documents
-                    ? "Ein Dokument. Dein Wunschformat."
-                    : "Mehrere Dateien. Ein einfacher Ablauf."}
+                {entries.length
+                  ? `${entries.length} ${entries.length === 1 ? "Datei ausgewählt" : "Dateien ausgewählt"}`
+                  : "Eine Datei. Ein neues Format."}
               </span>
               <motion.button
                 className="convert-button"
                 whileHover={{ scale: 1.025 }}
                 whileTap={{ scale: 0.975 }}
                 onClick={convert}
-                disabled={
-                  !pending.length || busy || (documents && service !== "ready")
-                }
+                disabled={!pending.length || busy}
               >
                 {busy ? (
                   <>
@@ -554,42 +395,7 @@ export default function Converter({
             )}
           </div>
         </motion.section>
-        {!embedded && (
-          <div className="converter-benefits">
-            <div>
-              <span>01</span>
-              <strong>Passendes Format.</strong>
-              <p>
-                {documents
-                  ? "Word, Excel und Präsentationen – mit sinnvollen Zielformaten."
-                  : "Bilder umwandeln, als PDF speichern oder PDF-Seiten als Bilder exportieren."}
-              </p>
-            </div>
-            <div>
-              <span>02</span>
-              <strong>Einfach gehalten.</strong>
-              <p>Nur die Optionen, die du brauchst. Ohne Umwege zum Download.</p>
-            </div>
-            <div>
-              <span>03</span>
-              <strong>
-                {documents ? "Kurz gespeichert." : "Bleibt bei dir."}
-              </strong>
-              <p>
-                {documents
-                  ? "Temporäre Dateien werden nach jedem Verarbeitungsvorgang gelöscht."
-                  : "Deine Bilder und PDFs verlassen für die Konvertierung deinen Browser nicht."}
-              </p>
-            </div>
-          </div>
-        )}
       </main>
-      {!embedded && (
-        <footer className="converter-footer">
-          <span>nilsrump tools</span>
-          <span>Kleine Tools. Mehr Freiraum.</span>
-        </footer>
-      )}
     </div>
   );
 }

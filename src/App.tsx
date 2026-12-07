@@ -6,25 +6,26 @@ import { Modal } from "./components/Modal";
 import { Icon } from "./components/Icon";
 import { MODAL_TOOLS, preloadToolChunks } from "./components/toolRegistry";
 
-const Converter = lazy(() => import("./components/Converter"));
-
-// Alte Konverter-Seiten öffnen jetzt als Pop-up im Modal-Design.
+// Alte Konverter-Routen öffnen jetzt das vereinheitlichte Pop-up.
 const LEGACY_ROUTES: Record<string, string> = {
-  "#/convert": "konverter-bilder",
-  "#/convert/bilder": "konverter-bilder",
-  "#/convert/dokumente": "konverter-dokumente",
+  "#/convert": "konverter",
+  "#/convert/bilder": "konverter",
+  "#/convert/dokumente": "konverter",
 };
 
 export default function App() {
   const [route, setRoute] = useState(window.location.hash);
 
   useEffect(() => {
-    const legacy = LEGACY_ROUTES[window.location.hash];
-    if (legacy) window.location.hash = `#/tool/${legacy}`;
-  }, []);
-
-  useEffect(() => {
-    const change = () => setRoute(window.location.hash);
+    const change = () => {
+      const legacy = LEGACY_ROUTES[window.location.hash];
+      if (legacy) {
+        window.location.hash = `#/tool/${legacy}`;
+        return;
+      }
+      setRoute(window.location.hash);
+    };
+    change();
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -38,8 +39,6 @@ export default function App() {
 
   const toolId = route.startsWith("#/tool/") ? route.slice("#/tool/".length) : null;
   const modal = toolId ? MODAL_TOOLS[toolId] : undefined;
-  const isConverter =
-    toolId === "konverter-bilder" || toolId === "konverter-dokumente";
 
   return (
     <main className="landing-shell">
@@ -60,16 +59,7 @@ export default function App() {
             }}
           >
             <Suspense fallback={null}>
-              {isConverter ? (
-                <Converter
-                  section={
-                    toolId === "konverter-dokumente" ? "documents" : "images"
-                  }
-                  embedded
-                />
-              ) : (
-                <modal.Component />
-              )}
+              <modal.Component />
             </Suspense>
           </Modal>
         )}

@@ -1,39 +1,32 @@
 import { test, expect } from "@playwright/test";
-import { zipSync, strToU8, unzipSync } from "fflate";
+import { unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 
-test("spotlight search finds tools and opens converter popups", async ({
+test("spotlight search finds the unified converter and legacy routes redirect", async ({
   page,
 }) => {
   await page.goto("/");
   const search = page.getByRole("combobox", { name: "Tools durchsuchen" });
   await search.click();
   await search.fill("convert");
-  await expect(page.getByRole("option").first()).toContainText("Bildkonverter");
+  await expect(page.getByRole("option").first()).toContainText("Datei-Konverter");
   await page.getByRole("option").first().click();
-  await expect(page).toHaveURL(/#\/tool\/konverter-bilder$/);
+  await expect(page).toHaveURL(/#\/tool\/konverter$/);
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Bildkonverter");
+  await expect(dialog).toContainText("Datei-Konverter");
   await expect(dialog.locator(".converter-card")).toBeVisible();
+  await expect(dialog.getByText("Lokal im Browser", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await search.fill("OFFICE");
-  await expect(page.getByRole("option").first()).toContainText(
-    "Dokumentkonverter",
-  );
-  await page.getByRole("option").first().click();
-  const docsDialog = page.getByRole("dialog");
-  await expect(docsDialog).toContainText("Dokumentkonverter");
-  await expect(
-    docsDialog.getByRole("button", { name: "Dokumente", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await docsDialog.getByRole("button", { name: "Bilder & PDF" }).click();
-  await expect(
-    docsDialog.getByRole("button", { name: "Bilder & PDF" }),
-  ).toHaveAttribute("aria-current", "page");
-  await page.reload();
-  await expect(page.getByRole("dialog")).toContainText("Dokumentkonverter");
+
+  // Alte Routen leiten auf das vereinheitlichte Tool um.
+  for (const legacy of ["#/convert", "#/convert/bilder", "#/convert/dokumente"]) {
+    await page.goto(`/${legacy}`);
+    await expect(page.getByRole("dialog", { name: "Datei-Konverter" })).toBeVisible();
+    await expect(page).toHaveURL(/#\/tool\/konverter$/);
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("new tools open and work: text counter, JSON, timestamp, QR", async ({
@@ -101,7 +94,7 @@ test("modal tools open and close from spotlight", async ({ page }) => {
 test("real image formats, lossless JPEG rename, image PDF and PDF page exports", async ({
   page,
 }) => {
-  await page.goto("/#/convert/bilder");
+  await page.goto("/#/tool/konverter");
   const result = await page.evaluate(async () => {
     const { convertLocal } = await import("/src/lib/conversion.ts");
     const canvas = document.createElement("canvas");
@@ -158,6 +151,23 @@ test("real image formats, lossless JPEG rename, image PDF and PDF page exports",
         }
       }
     }
+
+    // TXT und MD werden als PDF gerendert.
+    for (const [name, mime] of [
+      ["note.txt", "text/plain"],
+      ["readme.md", "text/markdown"],
+    ] as const) {
+      const [output] = await convertLocal(
+        new File([`Hallo Welt\nZeile zwei mit Umlauten: ä ö ü ß`], name, { type: mime }),
+        "pdf",
+        0.9,
+      );
+      results[name] = {
+        type: output.blob.type,
+        name: output.name,
+        header: new TextDecoder().decode(await output.blob.slice(0, 5).arrayBuffer()),
+      };
+    }
     return results;
   });
   for (const [format, type] of Object.entries({
@@ -179,12 +189,22 @@ test("real image formats, lossless JPEG rename, image PDF and PDF page exports",
   });
   expect(result["pdf-jpg"]).toMatchObject({ count: 1, type: "image/jpeg" });
   expect(result["pdf-webp"]).toMatchObject({ count: 1, type: "image/webp" });
+  expect(result["note.txt"]).toEqual({
+    type: "application/pdf",
+    name: "note.pdf",
+    header: "%PDF-",
+  });
+  expect(result["readme.md"]).toEqual({
+    type: "application/pdf",
+    name: "readme.pdf",
+    header: "%PDF-",
+  });
 });
 
-test("batch conversion, downloads, ZIP and corrupt input handling", async ({
+test("batch conversion, downloads, ZIP, text upload and corrupt input handling", async ({
   page,
 }) => {
-  await page.goto("/#/convert/bilder");
+  await page.goto("/#/tool/konverter");
   const bytes = await page.evaluate(async () => {
     const c = document.createElement("canvas");
     c.width = 10;
@@ -201,6 +221,7 @@ test("batch conversion, downloads, ZIP and corrupt input handling", async ({
     { name: "one.png", mimeType: "image/png", buffer: Buffer.from(bytes) },
     { name: "two.png", mimeType: "image/png", buffer: Buffer.from(bytes) },
   ]);
+  await expect(page.getByLabel("Zielformat für one.png")).toHaveValue("jpg");
   await page.getByRole("button", { name: "Konvertieren", exact: true }).click();
   await expect(page.getByRole("link", { name: "one.jpg" })).toBeVisible();
   await expect(page.getByRole("link", { name: "two.jpg" })).toBeVisible();
@@ -212,6 +233,24 @@ test("batch conversion, downloads, ZIP and corrupt input handling", async ({
   const archive = unzipSync(await readFile((await saved.path())!));
   expect(Object.keys(archive)).toEqual(["one.jpg", "two.jpg"]);
   expect(Array.from(archive["one.jpg"].slice(0, 3))).toEqual([255, 216, 255]);
+
+  // TXT-Upload im selben Feld: einziges Zielformat PDF, Download ist ein PDF.
+  await page
+    .getByLabel("Dateien auswählen", { exact: true })
+    .setInputFiles({
+      name: "notiz.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Eine Notiz mit Umlauten: ä ö ü"),
+    });
+  await expect(page.getByLabel("Zielformat für notiz.txt")).toHaveValue("pdf");
+  await page.getByRole("button", { name: "Konvertieren", exact: true }).click();
+  const textDownload = page.waitForEvent("download");
+  await page.getByRole("link", { name: "notiz.pdf" }).click();
+  const savedText = await textDownload;
+  expect(
+    (await readFile((await savedText.path())!)).subarray(0, 5).toString(),
+  ).toBe("%PDF-");
+
   await page
     .getByLabel("Dateien auswählen", { exact: true })
     .setInputFiles({
@@ -226,7 +265,7 @@ test("batch conversion, downloads, ZIP and corrupt input handling", async ({
 test("reject unsupported, empty and oversize inputs; PDF limit", async ({
   page,
 }) => {
-  await page.goto("/#/convert/bilder");
+  await page.goto("/#/tool/konverter");
   await page
     .getByLabel("Dateien auswählen", { exact: true })
     .setInputFiles({
@@ -264,54 +303,34 @@ test("reject unsupported, empty and oversize inputs; PDF limit", async ({
   expect(errors[2]).toContain("40");
 });
 
-test("Office unavailable state disables upload action and leaves images usable", async ({
+test("quality slider appears for lossy targets and hides for PNG", async ({
   page,
 }) => {
-  await page.route("**/api/office/status", (route) =>
-    route.fulfill({ json: { available: false } }),
-  );
-  await page.goto("/#/convert/dokumente");
-  await expect(page.getByRole("status")).toContainText(
-    "aktuell nicht verfügbar",
-  );
-  await expect(
-    page.getByRole("button", { name: "Konvertieren", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Bilder & PDF" }).click();
-  await expect(
-    page.getByText("Lokal im Browser", { exact: true }),
-  ).toBeVisible();
-});
-
-test("Office file converts via UI to a real PDF", async ({ page, request }) => {
-  const status = await request.get("/api/office/status");
-  test.skip(!(await status.json()).available, "LibreOffice is not installed");
-  const file = zipSync({
-    mimetype: strToU8("application/vnd.oasis.opendocument.text"),
-    "META-INF/manifest.xml": strToU8(
-      '<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>',
-    ),
-    "content.xml": strToU8(
-      '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:p>Converter verification</text:p></office:text></office:body></office:document-content>',
-    ),
+  await page.goto("/#/tool/konverter");
+  const bytes = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 10;
+    c.height = 10;
+    return Array.from(
+      new Uint8Array(
+        await (
+          await new Promise<Blob>((r) => c.toBlob((b) => r(b!)))
+        ).arrayBuffer(),
+      ),
+    );
   });
-  await page.goto("/#/convert/dokumente");
-  await page
-    .getByLabel("Dateien auswählen", { exact: true })
-    .setInputFiles({
-      name: "example.odt",
-      mimeType: "application/vnd.oasis.opendocument.text",
-      buffer: Buffer.from(file),
-    });
-  await page.getByRole("button", { name: "Konvertieren", exact: true }).click();
-  const link = page.getByRole("link", { name: "example.pdf" });
-  await expect(link).toBeVisible();
-  const download = page.waitForEvent("download");
-  await link.click();
-  const saved = await download;
-  expect(
-    (await readFile((await saved.path())!)).subarray(0, 5).toString(),
-  ).toBe("%PDF-");
+  await page.getByLabel("Dateien auswählen", { exact: true }).setInputFiles({
+    name: "foto.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(bytes),
+  });
+  const quality = page.locator(".quality-control");
+  await expect(quality).toBeVisible(); // Default JPG
+  await expect(page.getByLabel("Zielformat für foto.png")).toContainText("JPG");
+  await page.getByLabel("Zielformat für foto.png").selectOption("png");
+  await expect(quality).toBeHidden();
+  await page.getByLabel("Zielformat für foto.png").selectOption("webp");
+  await expect(quality).toBeVisible();
 });
 
 test("desktop and mobile layouts fit viewport and render cleanly", async ({
@@ -320,9 +339,9 @@ test("desktop and mobile layouts fit viewport and render cleanly", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 1080 });
-  await page.goto("/#/tool/konverter-bilder");
-  const dialog = page.getByRole("dialog", { name: "Bildkonverter" });
-  await expect(dialog).toContainText("Bildkonverter");
+  await page.goto("/#/tool/konverter");
+  const dialog = page.getByRole("dialog", { name: "Datei-Konverter" });
+  await expect(dialog).toContainText("Datei-Konverter");
   await expect(page.locator(".converter-card")).toHaveCSS("opacity", "1");
   const box = await dialog.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(1440);
@@ -339,10 +358,5 @@ test("desktop and mobile layouts fit viewport and render cleanly", async ({
     path: "test-results/converter-mobile.png",
     fullPage: true,
   });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await dialog.getByRole("button", { name: "Dokumente", exact: true }).click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
   expect(errors).toEqual([]);
 });
