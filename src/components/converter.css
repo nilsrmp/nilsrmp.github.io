@@ -590,9 +590,6 @@
   min-height: 180px;
 }
 
-.converter-heading {
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  color: #17181d;
+.card-top .processing-badge {
+  margin-left: auto;
 }

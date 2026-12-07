@@ -219,7 +219,6 @@ export default function Converter() {
           aria-label="Dateikonverter"
         >
           <div className="card-top">
-            <span className="converter-heading">Datei-Konverter</span>
             <span className="processing-badge">Lokal im Browser</span>
           </div>
           <div className="card-body">
